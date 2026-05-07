@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mainframe Room Tour - IBM z16</title>
+  <style>
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #07101b;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #scene-root {
+      position: fixed;
+      inset: 0;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #overlay {
+      position: fixed;
+      top: 18px;
+      left: 18px;
+      z-index: 10;
+      width: min(420px, calc(100vw - 36px));
+      box-sizing: border-box;
+      padding: 14px 16px;
+      color: #f4f8ff;
+      background: rgba(7, 12, 22, 0.66);
+      border: 1px solid rgba(202, 224, 255, 0.2);
+      border-radius: 8px;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+      backdrop-filter: blur(12px);
+      pointer-events: none;
+    }
+
+    #overlay h1 {
+      margin: 0 0 8px;
+      color: #f8fbff;
+      font-size: clamp(18px, 2.3vw, 28px);
+      line-height: 1.12;
+      font-weight: 720;
+      letter-spacing: 0;
+    }
+
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #bdd0e6;
+      font-size: 13px;
+      line-height: 1.3;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      flex: 0 0 auto;
+      border-radius: 999px;
+      background: #62ff9b;
+      box-shadow: 0 0 14px rgba(98, 255, 155, 0.86);
+      animation: pulse 1.35s ease-in-out infinite;
+    }
+
+    #fps-counter {
+      position: fixed;
+      right: 14px;
+      bottom: 12px;
+      z-index: 10;
+      min-width: 64px;
+      padding: 5px 7px;
+      color: #cfe2f7;
+      background: rgba(7, 12, 22, 0.58);
+      border: 1px solid rgba(202, 224, 255, 0.18);
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1;
+      text-align: right;
+      pointer-events: none;
+    }
+
+    .rack-label {
+      padding: 4px 7px;
+      color: #eaf3ff;
+      background: rgba(7, 12, 22, 0.72);
+      border: 1px solid rgba(184, 215, 255, 0.3);
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1;
+      white-space: nowrap;
+      text-shadow: 0 1px 5px rgba(0, 0, 0, 0.65);
+      transform: translateY(-6px);
+      pointer-events: none;
+    }
+
+    .z16-label { /* NOVO */
+      padding: 1px 5px;
+      color: #06111d;
+      background: rgba(235, 245, 255, 0.92);
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: 0;
+      text-transform: lowercase;
+      box-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+
+    @keyframes pulse {
+      0%,
+      100% {
+        opacity: 0.62;
+        transform: scale(0.92);
+      }
+
+      50% {
+        opacity: 1;
+        transform: scale(1.18);
+      }
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.184.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.184.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="scene-root"></div>
+
+  <div id="overlay">
+    <h1>Mainframe Room Tour &ndash; IBM z16</h1>
+    <div class="status">
+      <span class="status-dot"></span>
+      <span>Tour in progress</span>
+    </div>
+  </div>
+  <div id="fps-counter">FPS --</div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
+
+    const ROOM = {
+      width: 13.5,
+      depth: 10,
+      height: 4.5
+    };
+
+    const RACK = {
+      width: 1.45,
+      height: 3,
+      depth: 1.05
+    };
+
+    const RACK_POSITIONS = [
+      { id: "A1", position: [-4.5, RACK.height / 2, -2.25], rotationY: 0, panelColor: 0x174a86 },
+      { id: "A2", position: [-2.2, RACK.height / 2, -2.25], rotationY: 0, panelColor: 0x205d8f },
+      { id: "A3", position: [0.1, RACK.height / 2, -2.25], rotationY: 0, panelColor: 0x123d76 },
+      { id: "A4", position: [2.4, RACK.height / 2, -2.25], rotationY: 0, panelColor: 0x23606c },
+      { id: "B1", position: [-3.35, RACK.height / 2, 2.25], rotationY: Math.PI, panelColor: 0x253f75 },
+      { id: "B2", position: [-1.05, RACK.height / 2, 2.25], rotationY: Math.PI, panelColor: 0x165b83 },
+      { id: "B3", position: [1.25, RACK.height / 2, 2.25], rotationY: Math.PI, panelColor: 0x1f4f91 },
+      { id: "B4", position: [3.55, RACK.height / 2, 2.25], rotationY: Math.PI, panelColor: 0x28605f }
+    ];
+
+    const CAMERA_WAYPOINTS = [ // ALTERADO: rota segura e suave pelos corredores, sem atravessar bounding boxes.
+      [-6.05, 1.68, 4.1],
+      [-6.05, 1.72, 0],
+      [-3.75, 1.64, 0.04],
+      [-1.55, 1.82, -0.04],
+      [0.55, 1.66, 0.04],
+      [2.75, 1.82, -0.04],
+      [6.05, 1.72, 0],
+      [6.05, 1.92, -4.05],
+      [0.8, 2.14, -4.2],
+      [-6.05, 1.86, -4.05]
+    ];
+
+    const ROOM_CENTER = [0, 1.45, 0];
+    const MAIN_LIGHT_POSITION = [2.4, 6.8, 2.2];
+    const MAIN_LIGHT_TARGET = [0, 0.2, 0];
+    const FILL_LIGHT_POSITION = [-5.2, 3.6, 4.8];
+    const FLOOR_GRID_SIZE = 13.5;
+    const FLOOR_GRID_DIVISIONS = 27;
+    const TOUR_DURATION_SECONDS = 20;
+    const TOUR_LOOK_AHEAD = 0.055; // ALTERADO
+    const CAMERA_COLLISION_RADIUS = 0.35; // NOVO
+    const CAMERA_MAX_DELTA = 1 / 45; // NOVO: evita grandes saltos quando um frame atrasa.
+    const CAMERA_LOOK_RESPONSE = 8; // NOVO
+
+    const TEXTURE_ASSETS = { // NOVO
+      floor: {
+        url: "assets/floor-datacenter-grid.png",
+        repeat: [3.5, 2.6]
+      },
+      wall: {
+        url: "assets/wall-metal-panels.png",
+        rearRepeat: [4.6, 2.1], // ALTERADO
+        sideRepeat: [2.8, 1.7],
+        rearEmissiveIntensity: 0.28, // NOVO
+        sideEmissiveIntensity: 0.12 // NOVO
+      },
+      ceiling: {
+        url: "assets/ceiling-modular-panels.png",
+        repeat: [3.5, 2.6]
+      }
+    };
+
+    const SHOW_FPS_COUNTER = true; // NOVO: contador leve para depuracao de performance.
+    const NPC_POLYGON_RANGE = [3000, 5000]; // NOVO: faixa verificavel no console.
+    const NPC_CLEARANCE_RADIUS = 0.28; // NOVO
+    const MEETING_SYNC_DELAY = 0.2 + Math.random() * 0.35; // NOVO: pequeno atraso natural sem dessincronizar a conversa.
+    const NPC_CONFIGS = [ // NOVO: tres funcoes distintas com acessorios e caminhos seguros.
+      {
+        id: "npc-1-tecnico-manutencao",
+        label: "Tecnico de manutencao",
+        role: "technician",
+        uniformColor: 0x2f8cff,
+        vestColor: 0x17283b,
+        helmetColor: 0xf3f8ff,
+        accentColor: 0xffd35a,
+        accessory: "screwdriver",
+        randomDelay: 0.25 + Math.random() * 0.6,
+        points: {
+          start: [4.95, 0, -0.86],
+          serverA: [2.42, 0, -0.86],
+          serverB: [0.1, 0, -0.86],
+          returnAisle: [3.75, 0, -0.86]
+        },
+        serverTargets: {
+          serverA: [2.42, 1.26, -1.74],
+          serverB: [0.1, 1.24, -1.74]
+        }
+      },
+      {
+        id: "npc-2-supervisor",
+        label: "Supervisor",
+        role: "supervisor",
+        uniformColor: 0xf3f8ff,
+        vestColor: 0x24364f,
+        helmetColor: 0x3aa7ff,
+        accentColor: 0x59ff9a,
+        accessory: "tablet",
+        randomDelay: MEETING_SYNC_DELAY,
+        points: {
+          start: [-5.65, 0, 0.94],
+          center: [-1.15, 0, 0.94],
+          meet: [-0.42, 0, 1.16],
+          exit: [5.65, 0, 0.94]
+        }
+      },
+      {
+        id: "npc-3-suporte-campo",
+        label: "Suporte de campo",
+        role: "fieldSupport",
+        uniformColor: 0x4be0c1,
+        vestColor: 0x1d3850,
+        helmetColor: 0xf3f8ff,
+        accentColor: 0x63a8ff,
+        accessory: "clipboard",
+        randomDelay: MEETING_SYNC_DELAY,
+        points: {
+          start: [5.65, 0, 1.38],
+          meet: [0.42, 0, 1.16],
+          serverCheck: [3.55, 0, 1.06],
+          exit: [5.35, 0, 1.24]
+        },
+        serverTarget: [3.55, 1.32, 1.72]
+      }
+    ];
+
+    const SERVER_BOUNDING_BOXES = RACK_POSITIONS.map((rack) => ({ // NOVO
+      id: rack.id,
+      minX: rack.position[0] - RACK.width / 2 - CAMERA_COLLISION_RADIUS,
+      maxX: rack.position[0] + RACK.width / 2 + CAMERA_COLLISION_RADIUS,
+      minY: rack.position[1] - RACK.height / 2 - CAMERA_COLLISION_RADIUS,
+      maxY: rack.position[1] + RACK.height / 2 + CAMERA_COLLISION_RADIUS,
+      minZ: rack.position[2] - RACK.depth / 2 - CAMERA_COLLISION_RADIUS,
+      maxZ: rack.position[2] + RACK.depth / 2 + CAMERA_COLLISION_RADIUS
+    }));
+
+    const root = document.getElementById("scene-root");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x07101b);
+    scene.fog = new THREE.Fog(0x07101b, 10, 24);
+
+    const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(...CAMERA_WAYPOINTS[0]);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    root.appendChild(renderer.domElement);
+
+    const textureLoader = new THREE.TextureLoader(); // NOVO
+    const maxTextureAnisotropy = renderer.capabilities.getMaxAnisotropy(); // NOVO
+
+    function createTiledTexture(url, repeat) { // NOVO
+      const texture = textureLoader.load(url);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(repeat[0], repeat[1]);
+      texture.anisotropy = maxTextureAnisotropy;
+      return texture;
+    }
+
+    const labelRenderer = new CSS2DRenderer();
+    labelRenderer.setSize(window.innerWidth, window.innerHeight);
+    labelRenderer.domElement.style.position = "fixed";
+    labelRenderer.domElement.style.inset = "0";
+    labelRenderer.domElement.style.zIndex = "2";
+    labelRenderer.domElement.style.pointerEvents = "none";
+    document.body.appendChild(labelRenderer.domElement);
+
+    const ambientLight = new THREE.AmbientLight(0xc7d7ed, 0.34);
+    scene.add(ambientLight);
+
+    const mainLight = new THREE.DirectionalLight(0xf5fbff, 3.45);
+    mainLight.position.set(...MAIN_LIGHT_POSITION);
+    mainLight.castShadow = true;
+    mainLight.shadow.mapSize.set(1024, 1024); // CORRECAO: mapa menor para manter FPS com NPCs mais detalhados.
+    mainLight.shadow.camera.left = -8;
+    mainLight.shadow.camera.right = 8;
+    mainLight.shadow.camera.top = 7;
+    mainLight.shadow.camera.bottom = -7;
+    mainLight.shadow.camera.near = 0.5;
+    mainLight.shadow.camera.far = 18;
+    mainLight.shadow.bias = -0.00018;
+    scene.add(mainLight);
+
+    const mainLightTarget = new THREE.Object3D();
+    mainLightTarget.position.set(...MAIN_LIGHT_TARGET);
+    scene.add(mainLightTarget);
+    mainLight.target = mainLightTarget;
+
+    const fillLight = new THREE.DirectionalLight(0x86b7ff, 0.65);
+    fillLight.position.set(...FILL_LIGHT_POSITION);
+    scene.add(fillLight);
+
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(ROOM.width, 0.08, ROOM.depth),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff, // ALTERADO
+        map: createTiledTexture(TEXTURE_ASSETS.floor.url, TEXTURE_ASSETS.floor.repeat), // NOVO
+        metalness: 0.28, // ALTERADO
+        roughness: 0.5 // ALTERADO
+      })
+    );
+    floor.position.y = -0.04;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(FLOOR_GRID_SIZE, FLOOR_GRID_DIVISIONS, 0x5c728d, 0x253246);
+    grid.position.y = 0.006;
+    grid.material.transparent = true;
+    grid.material.opacity = 0.38;
+    grid.material.depthWrite = false;
+    scene.add(grid);
+
+    function createWallMaterial(repeat, emissiveIntensity = TEXTURE_ASSETS.wall.sideEmissiveIntensity, materialName = "Textured data center wall") { // ALTERADO
+      const wallTexture = createTiledTexture(TEXTURE_ASSETS.wall.url, repeat); // NOVO
+
+      const material = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: wallTexture, // ALTERADO
+        emissive: 0x7f9bb5, // NOVO
+        emissiveMap: wallTexture, // NOVO
+        emissiveIntensity, // NOVO
+        metalness: 0.12,
+        roughness: 0.72, // ALTERADO
+        side: THREE.DoubleSide
+      });
+
+      material.name = materialName; // NOVO
+      return material;
+    }
+
+    const rearWall = new THREE.Mesh( // FIX: parede texturizada com o mesmo MeshStandardMaterial das demais paredes.
+      new THREE.PlaneGeometry(ROOM.width, ROOM.height),
+      createWallMaterial(TEXTURE_ASSETS.wall.rearRepeat, TEXTURE_ASSETS.wall.rearEmissiveIntensity, "Textured rear wall")
+    ); // ALTERADO
+    rearWall.position.set(0, ROOM.height / 2, -ROOM.depth / 2);
+    rearWall.receiveShadow = true;
+    scene.add(rearWall);
+
+    const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.depth, ROOM.height), createWallMaterial(TEXTURE_ASSETS.wall.sideRepeat)); // ALTERADO
+    leftWall.position.set(-ROOM.width / 2, ROOM.height / 2, 0);
+    leftWall.rotation.y = Math.PI / 2;
+    leftWall.receiveShadow = true;
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(ROOM.depth, ROOM.height), createWallMaterial(TEXTURE_ASSETS.wall.sideRepeat)); // ALTERADO
+    rightWall.position.set(ROOM.width / 2, ROOM.height / 2, 0);
+    rightWall.rotation.y = -Math.PI / 2;
+    rightWall.receiveShadow = true;
+    scene.add(rightWall);
+
+    const ceiling = new THREE.Mesh( // NOVO
+      new THREE.PlaneGeometry(ROOM.width, ROOM.depth),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: createTiledTexture(TEXTURE_ASSETS.ceiling.url, TEXTURE_ASSETS.ceiling.repeat),
+        metalness: 0.08,
+        roughness: 0.72,
+        side: THREE.DoubleSide
+      })
+    );
+    ceiling.position.set(0, ROOM.height, 0);
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.receiveShadow = true;
+    scene.add(ceiling);
+
+    const ceilingRailMaterial = new THREE.MeshStandardMaterial({
+      color: 0x283548,
+      metalness: 0.35,
+      roughness: 0.42
+    });
+
+    const fixtureMaterial = new THREE.MeshStandardMaterial({
+      color: 0xdcecff,
+      emissive: 0xb9e4ff,
+      emissiveIntensity: 0.85,
+      roughness: 0.25
+    });
+
+    for (const z of [-3.2, 0, 3.2]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(ROOM.width - 1.2, 0.05, 0.08), ceilingRailMaterial);
+      rail.position.set(0, ROOM.height - 0.18, z);
+      scene.add(rail);
+
+      for (const x of [-4.2, 0, 4.2]) {
+        const fixture = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.035, 0.16), fixtureMaterial);
+        fixture.position.set(x, ROOM.height - 0.24, z);
+        scene.add(fixture);
+      }
+    }
+
+    function addShadowedMesh(group, mesh) {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    }
+
+    function createServerRack(rack, index) {
+      const group = new THREE.Group();
+      group.name = `IBM z16 ${rack.id}`;
+      group.position.set(...rack.position);
+      group.rotation.y = rack.rotationY;
+
+      const frontZ = RACK.depth / 2 + 0.035;
+
+      const bodyGeometry = new THREE.BoxGeometry(RACK.width, RACK.height, RACK.depth);
+      const body = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          bodyGeometry,
+          new THREE.MeshStandardMaterial({
+            color: 0x111821,
+            metalness: 0.84, // ALTERADO
+            roughness: 0.22 // ALTERADO
+          })
+        )
+      );
+
+      const edgeLines = new THREE.LineSegments(
+        new THREE.EdgesGeometry(body.geometry),
+        new THREE.LineBasicMaterial({
+          color: 0x607188,
+          transparent: true,
+          opacity: 0.46
+        })
+      );
+      group.add(edgeLines);
+
+      const base = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(RACK.width * 1.07, 0.16, RACK.depth * 1.08),
+          new THREE.MeshStandardMaterial({
+            color: 0x06090e,
+            metalness: 0.55,
+            roughness: 0.4
+          })
+        )
+      );
+      base.position.y = -RACK.height / 2 + 0.08;
+
+      const frontPanel = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(RACK.width * 0.88, RACK.height * 0.84, 0.06),
+          new THREE.MeshStandardMaterial({
+            color: rack.panelColor,
+            emissive: rack.panelColor,
+            emissiveIntensity: 0.035,
+            metalness: 0.48,
+            roughness: 0.34
+          })
+        )
+      );
+      frontPanel.position.set(0, -0.02, frontZ);
+
+      const panelLineMaterial = new THREE.MeshStandardMaterial({ // NOVO
+        color: 0x9bb4cd,
+        metalness: 0.62,
+        roughness: 0.28
+      });
+
+      for (let i = 0; i < 9; i += 1) { // NOVO
+        const line = addShadowedMesh(
+          group,
+          new THREE.Mesh(new THREE.BoxGeometry(RACK.width * 0.72, 0.012, 0.085), panelLineMaterial)
+        );
+        line.position.set(0, 0.98 - i * 0.235, frontZ + 0.072);
+      }
+
+      const insetMaterial = new THREE.MeshStandardMaterial({
+        color: 0x07101a,
+        metalness: 0.52,
+        roughness: 0.44
+      });
+
+      const leftInset = addShadowedMesh(
+        group,
+        new THREE.Mesh(new THREE.BoxGeometry(RACK.width * 0.16, RACK.height * 0.72, 0.075), insetMaterial)
+      );
+      leftInset.position.set(-RACK.width * 0.32, -0.04, frontZ + 0.045);
+
+      const rightInset = addShadowedMesh(
+        group,
+        new THREE.Mesh(new THREE.BoxGeometry(RACK.width * 0.16, RACK.height * 0.72, 0.075), insetMaterial)
+      );
+      rightInset.position.set(RACK.width * 0.32, -0.04, frontZ + 0.045);
+
+      const ventMaterial = new THREE.MeshStandardMaterial({
+        color: 0x02060b,
+        metalness: 0.35,
+        roughness: 0.68
+      });
+
+      for (let i = 0; i < 11; i += 1) {
+        const slot = addShadowedMesh(
+          group,
+          new THREE.Mesh(new THREE.BoxGeometry(RACK.width * 0.44, 0.022, 0.082), ventMaterial)
+        );
+        slot.position.set(0, 0.78 - i * 0.115, frontZ + 0.07);
+      }
+
+      const handle = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(0.045, 0.58, 0.095),
+          new THREE.MeshStandardMaterial({
+            color: 0xc9d8e8,
+            metalness: 0.82,
+            roughness: 0.22
+          })
+        )
+      );
+      handle.position.set(RACK.width * 0.18, -0.12, frontZ + 0.09);
+
+      const badge = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.12, 0.08),
+          new THREE.MeshStandardMaterial({
+            color: 0xe8f3ff,
+            metalness: 0.12,
+            roughness: 0.38
+          })
+        )
+      );
+      badge.position.set(RACK.width * 0.19, RACK.height * 0.36, frontZ + 0.08);
+
+      const stripe = addShadowedMesh(
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(RACK.width * 0.62, 0.04, 0.085),
+          new THREE.MeshStandardMaterial({
+            color: 0x77b7ff,
+            emissive: 0x2c89ff,
+            emissiveIntensity: 0.55,
+            metalness: 0.15,
+            roughness: 0.28
+          })
+        )
+      );
+      stripe.position.set(-0.02, RACK.height * 0.26, frontZ + 0.085);
+
+      const sideVentMaterial = new THREE.MeshStandardMaterial({ // NOVO
+        color: 0x04080e,
+        metalness: 0.44,
+        roughness: 0.58
+      });
+
+      for (const side of [-1, 1]) { // NOVO
+        for (let row = 0; row < 8; row += 1) {
+          for (const z of [-0.3, 0, 0.3]) {
+            const sideVent = addShadowedMesh(
+              group,
+              new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.19), sideVentMaterial)
+            );
+            sideVent.position.set(side * (RACK.width / 2 + 0.023), 0.82 - row * 0.18, z);
+          }
+        }
+      }
+
+      const roundButtonMaterial = new THREE.MeshStandardMaterial({ // NOVO
+        color: 0xced9e6,
+        metalness: 0.76,
+        roughness: 0.24
+      });
+
+      for (let i = 0; i < 3; i += 1) { // NOVO
+        const button = addShadowedMesh(
+          group,
+          new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 20), roundButtonMaterial)
+        );
+        button.rotation.x = Math.PI / 2;
+        button.position.set(RACK.width * 0.3, -0.54 - i * 0.16, frontZ + 0.11);
+      }
+
+      const portMaterial = new THREE.MeshStandardMaterial({ // NOVO
+        color: 0x010408,
+        metalness: 0.18,
+        roughness: 0.72
+      });
+
+      for (let i = 0; i < 2; i += 1) { // NOVO
+        const port = addShadowedMesh(
+          group,
+          new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.09), portMaterial)
+        );
+        port.position.set(-RACK.width * 0.2, -0.64 - i * 0.13, frontZ + 0.1);
+      }
+
+      const z16Plate = addShadowedMesh( // NOVO
+        group,
+        new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.18, 0.09),
+          new THREE.MeshStandardMaterial({
+            color: 0xe7f0fa,
+            metalness: 0.34,
+            roughness: 0.32
+          })
+        )
+      );
+      z16Plate.position.set(-RACK.width * 0.11, RACK.height * 0.4, frontZ + 0.1);
+
+      const z16LabelElement = document.createElement("div"); // NOVO
+      z16LabelElement.className = "z16-label";
+      z16LabelElement.textContent = "z16";
+
+      const z16Label = new CSS2DObject(z16LabelElement); // NOVO
+      z16Label.position.set(-RACK.width * 0.11, RACK.height * 0.4, frontZ + 0.16);
+      group.add(z16Label);
+
+      const indicatorGeometry = new THREE.SphereGeometry(0.052, 16, 10);
+      const indicatorColors = [0x42ff8b, 0x4ab0ff, 0xffc247, index % 2 === 0 ? 0x42ff8b : 0xff6b5f];
+
+      indicatorColors.forEach((color, lightIndex) => {
+        const indicator = addShadowedMesh(
+          group,
+          new THREE.Mesh(
+            indicatorGeometry,
+            new THREE.MeshStandardMaterial({
+              color,
+              emissive: color,
+              emissiveIntensity: 1.8,
+              metalness: 0,
+              roughness: 0.2
+            })
+          )
+        );
+        indicator.position.set(-RACK.width * 0.31 + lightIndex * 0.12, RACK.height * 0.32, frontZ + 0.105);
+      });
+
+      const labelElement = document.createElement("div");
+      labelElement.className = "rack-label";
+      labelElement.textContent = "z16 Server";
+
+      const label = new CSS2DObject(labelElement);
+      label.position.set(0, RACK.height / 2 + 0.28, 0);
+      group.add(label);
+
+      scene.add(group);
+    }
+
+    RACK_POSITIONS.forEach(createServerRack);
+
+    function createVector(point, fallback = [0, 0, 0]) { // CORRECAO: evita acesso a propriedades undefined durante animacoes.
+      if (point?.isVector3) {
+        return point.clone();
+      }
+
+      const source = Array.isArray(point) && point.length >= 3 ? point : fallback;
+      return new THREE.Vector3(
+        Number.isFinite(source[0]) ? source[0] : fallback[0],
+        Number.isFinite(source[1]) ? source[1] : fallback[1],
+        Number.isFinite(source[2]) ? source[2] : fallback[2]
+      );
+    }
+
+    function addNpcMesh(parent, mesh, shadow = true) { // NOVO
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = shadow;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    const NPC_GEOMETRIES = { // NOVO: BufferGeometry compartilhado para manter performance.
+      torso: new THREE.CylinderGeometry(0.22, 0.28, 0.62, 24, 6),
+      shoulders: new THREE.CylinderGeometry(0.075, 0.075, 0.68, 16, 2),
+      pelvis: new THREE.SphereGeometry(0.23, 18, 8),
+      neck: new THREE.CylinderGeometry(0.065, 0.075, 0.08, 12, 1),
+      head: new THREE.SphereGeometry(0.16, 20, 12),
+      helmetCap: new THREE.SphereGeometry(0.168, 20, 6, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      helmetRing: new THREE.TorusGeometry(0.16, 0.012, 6, 20),
+      eye: new THREE.SphereGeometry(0.018, 6, 4),
+      mouth: new THREE.BoxGeometry(0.075, 0.009, 0.012),
+      badge: new THREE.BoxGeometry(0.105, 0.055, 0.018),
+      vestPanel: new THREE.BoxGeometry(0.11, 0.42, 0.018),
+      backpack: new THREE.BoxGeometry(0.2, 0.38, 0.08),
+      shoulderJoint: new THREE.SphereGeometry(0.072, 10, 6),
+      upperArm: new THREE.CylinderGeometry(0.052, 0.06, 0.34, 14, 4),
+      elbowJoint: new THREE.SphereGeometry(0.055, 10, 6),
+      forearm: new THREE.CylinderGeometry(0.043, 0.052, 0.34, 14, 4),
+      hand: new THREE.SphereGeometry(0.055, 10, 6),
+      thigh: new THREE.CylinderGeometry(0.073, 0.085, 0.38, 14, 4),
+      kneeJoint: new THREE.SphereGeometry(0.056, 10, 6),
+      calf: new THREE.CylinderGeometry(0.06, 0.073, 0.4, 14, 4),
+      boot: new THREE.BoxGeometry(0.18, 0.08, 0.28),
+      screwdriverHandle: new THREE.CylinderGeometry(0.022, 0.022, 0.34, 12, 2),
+      screwdriverTip: new THREE.ConeGeometry(0.027, 0.11, 12, 1),
+      tablet: new THREE.BoxGeometry(0.24, 0.018, 0.32),
+      clipboard: new THREE.BoxGeometry(0.24, 0.018, 0.34),
+      clipboardPaper: new THREE.BoxGeometry(0.2, 0.012, 0.28),
+      pen: new THREE.CylinderGeometry(0.011, 0.011, 0.24, 10, 1)
+    };
+
+    function countMeshTriangles(object) { // NOVO
+      let total = 0;
+
+      object.traverse((child) => {
+        if (!child.isMesh || !child.geometry) {
+          return;
+        }
+
+        const geometry = child.geometry;
+        total += geometry.index ? geometry.index.count / 3 : geometry.attributes.position.count / 3;
+      });
+
+      return total;
+    }
+
+    function createNpcMaterials(config) { // NOVO
+      return {
+        uniform: new THREE.MeshStandardMaterial({
+          color: config.uniformColor,
+          metalness: 0.18,
+          roughness: 0.42
+        }),
+        vest: new THREE.MeshStandardMaterial({
+          color: config.vestColor,
+          metalness: 0.22,
+          roughness: 0.48
+        }),
+        helmet: new THREE.MeshStandardMaterial({
+          color: config.helmetColor,
+          metalness: 0.26,
+          roughness: 0.35
+        }),
+        skin: new THREE.MeshStandardMaterial({
+          color: 0xd9b08a,
+          metalness: 0.04,
+          roughness: 0.52
+        }),
+        dark: new THREE.MeshStandardMaterial({
+          color: 0x07101a,
+          metalness: 0.42,
+          roughness: 0.5
+        }),
+        accent: new THREE.MeshStandardMaterial({
+          color: config.accentColor,
+          emissive: config.accentColor,
+          emissiveIntensity: 0.28,
+          metalness: 0.22,
+          roughness: 0.28
+        }),
+        tool: new THREE.MeshStandardMaterial({
+          color: 0xffcf4a,
+          emissive: 0xffaa18,
+          emissiveIntensity: 0.5,
+          metalness: 0.32,
+          roughness: 0.24
+        }),
+        screen: new THREE.MeshStandardMaterial({
+          color: 0x0a1520,
+          emissive: 0x174b72,
+          emissiveIntensity: 0.55,
+          metalness: 0.16,
+          roughness: 0.3
+        }),
+        paper: new THREE.MeshStandardMaterial({
+          color: 0xe9f1f7,
+          metalness: 0.02,
+          roughness: 0.68
+        })
+      };
+    }
+
+    function createNpcArm(side, upperBody, materials) { // NOVO
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * 0.34, 1.29, -0.01);
+      upperBody.add(shoulder);
+
+      addNpcMesh(shoulder, new THREE.Mesh(NPC_GEOMETRIES.shoulderJoint, materials.uniform));
+
+      const upper = addNpcMesh(shoulder, new THREE.Mesh(NPC_GEOMETRIES.upperArm, materials.uniform));
+      upper.position.y = -0.17;
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.34;
+      shoulder.add(elbow);
+
+      addNpcMesh(elbow, new THREE.Mesh(NPC_GEOMETRIES.elbowJoint, materials.accent));
+
+      const forearm = addNpcMesh(elbow, new THREE.Mesh(NPC_GEOMETRIES.forearm, materials.uniform));
+      forearm.position.y = -0.17;
+
+      const hand = new THREE.Group();
+      hand.position.y = -0.36;
+      elbow.add(hand);
+      addNpcMesh(hand, new THREE.Mesh(NPC_GEOMETRIES.hand, materials.skin));
+
+      return { shoulder, elbow, hand };
+    }
+
+    function createNpcLeg(side, lowerBody, materials) { // NOVO
+      const hip = new THREE.Group();
+      hip.position.set(side * 0.12, 0.68, 0);
+      lowerBody.add(hip);
+
+      const thigh = addNpcMesh(hip, new THREE.Mesh(NPC_GEOMETRIES.thigh, materials.uniform));
+      thigh.position.y = -0.19;
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.38;
+      hip.add(knee);
+
+      addNpcMesh(knee, new THREE.Mesh(NPC_GEOMETRIES.kneeJoint, materials.accent));
+
+      const calf = addNpcMesh(knee, new THREE.Mesh(NPC_GEOMETRIES.calf, materials.uniform));
+      calf.position.y = -0.2;
+
+      const boot = addNpcMesh(knee, new THREE.Mesh(NPC_GEOMETRIES.boot, materials.dark));
+      boot.position.set(0, -0.44, -0.045);
+
+      return { hip, knee };
+    }
+
+    function attachNpcAccessory(config, parts, materials) { // NOVO
+      if (config.accessory === "screwdriver") {
+        const tool = new THREE.Group();
+        const handle = addNpcMesh(tool, new THREE.Mesh(NPC_GEOMETRIES.screwdriverHandle, materials.tool));
+        handle.rotation.x = Math.PI / 2;
+
+        const tip = addNpcMesh(tool, new THREE.Mesh(NPC_GEOMETRIES.screwdriverTip, materials.accent));
+        tip.rotation.x = Math.PI / 2;
+        tip.position.z = -0.22;
+
+        tool.position.set(0, -0.025, -0.15);
+        parts.rightArm.hand.add(tool);
+        return tool;
+      }
+
+      if (config.accessory === "tablet") {
+        const tablet = new THREE.Group();
+        const shell = addNpcMesh(tablet, new THREE.Mesh(NPC_GEOMETRIES.tablet, materials.dark));
+        const screen = addNpcMesh(tablet, new THREE.Mesh(NPC_GEOMETRIES.tablet, materials.screen));
+        screen.scale.set(0.86, 0.9, 0.84);
+        screen.position.y = -0.011;
+
+        tablet.rotation.x = -0.25;
+        tablet.position.set(0, -0.015, -0.13);
+        parts.leftArm.hand.add(tablet);
+
+        const stylus = addNpcMesh(parts.rightArm.hand, new THREE.Mesh(NPC_GEOMETRIES.pen, materials.accent));
+        stylus.rotation.x = Math.PI / 2;
+        stylus.position.set(0, -0.035, -0.12);
+        return { tablet, stylus, shell };
+      }
+
+      const board = new THREE.Group();
+      const base = addNpcMesh(board, new THREE.Mesh(NPC_GEOMETRIES.clipboard, materials.vest));
+      const paper = addNpcMesh(board, new THREE.Mesh(NPC_GEOMETRIES.clipboardPaper, materials.paper));
+      paper.position.y = -0.012;
+      const clip = addNpcMesh(board, new THREE.Mesh(NPC_GEOMETRIES.badge, materials.accent));
+      clip.position.set(0, -0.02, -0.13);
+
+      board.rotation.x = -0.2;
+      board.position.set(0, -0.012, -0.15);
+      parts.leftArm.hand.add(board);
+
+      const pen = addNpcMesh(parts.rightArm.hand, new THREE.Mesh(NPC_GEOMETRIES.pen, materials.dark));
+      pen.rotation.x = Math.PI / 2;
+      pen.position.set(0, -0.035, -0.12);
+      return { board, pen, base };
+    }
+
+    function createNpc(config) { // NOVO: humanoide articulado com rosto, uniforme, cracha e acessorio.
+      const group = new THREE.Group();
+      group.name = config.id;
+
+      const materials = createNpcMaterials(config);
+      const rig = new THREE.Group();
+      const upperBody = new THREE.Group();
+      const lowerBody = new THREE.Group();
+      group.add(rig);
+      rig.add(lowerBody);
+      rig.add(upperBody);
+
+      const pelvis = addNpcMesh(lowerBody, new THREE.Mesh(NPC_GEOMETRIES.pelvis, materials.uniform));
+      pelvis.position.y = 0.72;
+      pelvis.scale.set(1, 0.5, 0.82);
+
+      const torso = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.torso, materials.uniform));
+      torso.position.y = 1.06;
+
+      const shoulders = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.shoulders, materials.vest));
+      shoulders.position.y = 1.32;
+      shoulders.rotation.z = Math.PI / 2;
+
+      for (const side of [-1, 1]) {
+        const vestPanel = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.vestPanel, materials.vest));
+        vestPanel.position.set(side * 0.07, 1.08, -0.225);
+      }
+
+      const chestBadge = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.badge, materials.accent));
+      chestBadge.position.set(0.1, 1.21, -0.235);
+
+      const backpack = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.backpack, materials.dark));
+      backpack.position.set(0, 1.08, 0.22);
+
+      const neck = addNpcMesh(upperBody, new THREE.Mesh(NPC_GEOMETRIES.neck, materials.skin));
+      neck.position.y = 1.4;
+
+      const headPivot = new THREE.Group();
+      headPivot.position.y = 1.43;
+      upperBody.add(headPivot);
+
+      const head = addNpcMesh(headPivot, new THREE.Mesh(NPC_GEOMETRIES.head, materials.skin));
+      head.position.y = 0.13;
+
+      const helmetCap = addNpcMesh(headPivot, new THREE.Mesh(NPC_GEOMETRIES.helmetCap, materials.helmet));
+      helmetCap.position.y = 0.17;
+
+      const helmetRing = addNpcMesh(headPivot, new THREE.Mesh(NPC_GEOMETRIES.helmetRing, materials.helmet));
+      helmetRing.position.y = 0.14;
+      helmetRing.rotation.x = Math.PI / 2;
+
+      for (const eyeX of [-0.055, 0.055]) {
+        const eye = addNpcMesh(headPivot, new THREE.Mesh(NPC_GEOMETRIES.eye, materials.dark));
+        eye.position.set(eyeX, 0.14, -0.145);
+      }
+
+      const mouth = addNpcMesh(headPivot, new THREE.Mesh(NPC_GEOMETRIES.mouth, materials.dark));
+      mouth.position.set(0, 0.075, -0.153);
+
+      const leftArm = createNpcArm(-1, upperBody, materials);
+      const rightArm = createNpcArm(1, upperBody, materials);
+      const leftLeg = createNpcLeg(-1, lowerBody, materials);
+      const rightLeg = createNpcLeg(1, lowerBody, materials);
+
+      const parts = {
+        rig,
+        upperBody,
+        lowerBody,
+        headPivot,
+        leftArm,
+        rightArm,
+        leftLeg,
+        rightLeg
+      };
+      const accessory = attachNpcAccessory(config, parts, materials);
+
+      group.position.copy(createVector(config.points.start));
+      scene.add(group);
+
+      const triangles = countMeshTriangles(group);
+      const [minTriangles, maxTriangles] = NPC_POLYGON_RANGE;
+      const report = `${config.id}: ${Math.round(triangles)} triangles`;
+
+      if (triangles < minTriangles || triangles > maxTriangles) {
+        console.warn(`${report} outside requested range ${minTriangles}-${maxTriangles}.`);
+      } else {
+        console.info(`${report} within requested range ${minTriangles}-${maxTriangles}.`);
+      }
+
+      return {
+        config,
+        group,
+        parts,
+        accessory,
+        state: "idle",
+        stateTime: 0,
+        phaseSeed: Math.random() * Math.PI * 2
+      };
+    }
+
+    const npcs = NPC_CONFIGS.map(createNpc); // NOVO
+    const npcByRole = Object.fromEntries(npcs.map((npc) => [npc.config.role, npc])); // NOVO
+
+    const npcScratchA = new THREE.Vector3(); // NOVO
+    const npcScratchB = new THREE.Vector3(); // NOVO
+
+    function easeInOut(value) { // NOVO
+      return value * value * (3 - 2 * value);
+    }
+
+    function wrapUnit(value) { // CORRECAO: clamp circular para curvas e timelines.
+      return THREE.MathUtils.euclideanModulo(value, 1);
+    }
+
+    function getLoopTime(elapsed, duration, delay = 0) { // NOVO
+      return THREE.MathUtils.euclideanModulo(elapsed + delay, duration);
+    }
+
+    function setNpcState(npc, nextState, delta) { // NOVO: sistema de estados por NPC.
+      if (!npc || !nextState) {
+        return;
+      }
+
+      if (npc.state !== nextState) {
+        npc.state = nextState;
+        npc.stateTime = 0;
+        return;
+      }
+
+      npc.stateTime += delta;
+    }
+
+    function pointToVector(target, point, fallback = [0, 0, 0]) { // CORRECAO
+      if (point?.isVector3) {
+        target.copy(point);
+        return target;
+      }
+
+      const source = Array.isArray(point) && point.length >= 3 ? point : fallback;
+      target.set(
+        Number.isFinite(source[0]) ? source[0] : fallback[0],
+        Number.isFinite(source[1]) ? source[1] : fallback[1],
+        Number.isFinite(source[2]) ? source[2] : fallback[2]
+      );
+      return target;
+    }
+
+    function dampValue(current, target, response, delta) { // NOVO
+      return THREE.MathUtils.damp(current, target, response, delta);
+    }
+
+    function dampAngle(current, target, response, delta) { // NOVO
+      const angleDelta = THREE.MathUtils.euclideanModulo(target - current + Math.PI, Math.PI * 2) - Math.PI;
+      return current + angleDelta * (1 - Math.exp(-response * delta));
+    }
+
+    function dampEuler(object, x, y, z, response, delta) { // NOVO
+      object.rotation.x = dampValue(object.rotation.x, x, response, delta);
+      object.rotation.y = dampAngle(object.rotation.y, y, response, delta);
+      object.rotation.z = dampValue(object.rotation.z, z, response, delta);
+    }
+
+    function faceNpcToward(npc, target, delta, response = 9) { // NOVO
+      if (!npc || !target) {
+        return;
+      }
+
+      const dx = target.x - npc.group.position.x;
+      const dz = target.z - npc.group.position.z;
+
+      if (Math.hypot(dx, dz) < 0.001) {
+        return;
+      }
+
+      const yaw = Math.atan2(-dx, -dz);
+      npc.group.rotation.y = dampAngle(npc.group.rotation.y, yaw, response, delta);
+    }
+
+    function moveNpcBetween(npc, from, to, progress, delta, response = 10) { // NOVO
+      const eased = easeInOut(THREE.MathUtils.clamp(progress, 0, 1));
+      const fromVector = pointToVector(npcScratchA, from);
+      const toVector = pointToVector(npcScratchB, to, from);
+
+      npc.group.position.lerpVectors(fromVector, toVector, eased);
+      faceNpcToward(npc, toVector, delta, response);
+    }
+
+    function holdNpcAt(npc, point, lookAt, delta, response = 10) { // NOVO
+      npc.group.position.copy(pointToVector(npcScratchA, point, [npc.group.position.x, 0, npc.group.position.z]));
+      if (lookAt) {
+        faceNpcToward(npc, pointToVector(npcScratchB, lookAt), delta, response);
+      }
+    }
+
+    function poseNeutral(npc, elapsed, delta, options = {}) { // NOVO
+      const parts = npc.parts;
+      const breathing = Math.sin(elapsed * 2 + npc.phaseSeed) * 0.008;
+
+      parts.rig.position.y = dampValue(parts.rig.position.y, breathing, 8, delta);
+      dampEuler(parts.upperBody, options.torsoPitch ?? 0, 0, 0, 9, delta);
+      dampEuler(parts.headPivot, options.headPitch ?? 0, options.headYaw ?? Math.sin(elapsed * 1.5 + npc.phaseSeed) * 0.06, 0, 9, delta);
+      dampEuler(parts.leftArm.shoulder, options.leftShoulderX ?? 0.06, 0, options.leftShoulderZ ?? 0.1, 10, delta);
+      dampEuler(parts.leftArm.elbow, options.leftElbowX ?? 0.02, 0, 0, 10, delta);
+      dampEuler(parts.rightArm.shoulder, options.rightShoulderX ?? -0.06, 0, options.rightShoulderZ ?? -0.1, 10, delta);
+      dampEuler(parts.rightArm.elbow, options.rightElbowX ?? 0.02, 0, 0, 10, delta);
+      dampEuler(parts.leftLeg.hip, options.leftHipX ?? 0, 0, 0, 10, delta);
+      dampEuler(parts.leftLeg.knee, options.leftKneeX ?? 0, 0, 0, 10, delta);
+      dampEuler(parts.rightLeg.hip, options.rightHipX ?? 0, 0, 0, 10, delta);
+      dampEuler(parts.rightLeg.knee, options.rightKneeX ?? 0, 0, 0, 10, delta);
+    }
+
+    function poseWalking(npc, elapsed, delta, style = "standard") { // NOVO
+      const slow = style === "technician" ? 0.74 : style === "supervisor" ? 0.86 : 1;
+      const intensity = style === "technician" ? 0.38 : style === "supervisor" ? 0.3 : 0.46;
+      const step = elapsed * 8.2 * slow + npc.phaseSeed;
+      const swing = Math.sin(step);
+      const counter = Math.sin(step + Math.PI);
+      const bob = Math.abs(Math.sin(step)) * 0.028;
+      const armLimit = style === "supervisor" ? 0.32 : 0.5;
+
+      npc.parts.rig.position.y = dampValue(npc.parts.rig.position.y, bob, 11, delta);
+      dampEuler(npc.parts.upperBody, Math.sin(step * 0.5) * 0.018, 0, 0, 9, delta);
+      dampEuler(npc.parts.headPivot, Math.sin(step * 0.35) * 0.035, Math.sin(step * 0.28) * 0.08, 0, 9, delta);
+      dampEuler(npc.parts.leftArm.shoulder, swing * armLimit, 0, 0.1, 12, delta);
+      dampEuler(npc.parts.rightArm.shoulder, counter * armLimit, 0, -0.1, 12, delta);
+      dampEuler(npc.parts.leftArm.elbow, 0.1 + Math.abs(counter) * 0.12, 0, 0, 12, delta);
+      dampEuler(npc.parts.rightArm.elbow, 0.1 + Math.abs(swing) * 0.12, 0, 0, 12, delta);
+      dampEuler(npc.parts.leftLeg.hip, counter * intensity, 0, 0, 12, delta);
+      dampEuler(npc.parts.rightLeg.hip, swing * intensity, 0, 0, 12, delta);
+      dampEuler(npc.parts.leftLeg.knee, Math.max(0, swing) * 0.32, 0, 0, 12, delta);
+      dampEuler(npc.parts.rightLeg.knee, Math.max(0, counter) * 0.32, 0, 0, 12, delta);
+    }
+
+    function poseTechnicianInteract(npc, elapsed, delta, progress) { // NOVO: NPC tecnico toca LEDs com ferramenta.
+      const reachIn = THREE.MathUtils.clamp(progress / 0.28, 0, 1);
+      const reachOut = 1 - THREE.MathUtils.clamp((progress - 0.82) / 0.18, 0, 1);
+      const reach = easeInOut(Math.min(reachIn, reachOut));
+
+      poseNeutral(npc, elapsed, delta, {
+        torsoPitch: THREE.MathUtils.lerp(0, -0.13, reach),
+        headPitch: THREE.MathUtils.lerp(-0.05, -0.32, reach),
+        headYaw: Math.sin(elapsed * 2.2) * 0.04,
+        leftShoulderX: 0.16,
+        leftShoulderZ: 0.18,
+        rightShoulderX: THREE.MathUtils.lerp(0.04, Math.PI / 2, reach),
+        rightShoulderZ: -0.13,
+        rightElbowX: THREE.MathUtils.lerp(0.08, 0.24, reach)
+      });
+    }
+
+    function poseSupervisorTablet(npc, elapsed, delta) { // NOVO: supervisor consulta tablet e anota.
+      const note = Math.sin(elapsed * 8) * 0.12;
+      poseNeutral(npc, elapsed, delta, {
+        headPitch: -0.28,
+        leftShoulderX: Math.PI / 2.25,
+        leftShoulderZ: 0.16,
+        leftElbowX: 0.2,
+        rightShoulderX: Math.PI / 2.55 + note,
+        rightShoulderZ: -0.12,
+        rightElbowX: 0.28 + Math.abs(note) * 0.25
+      });
+    }
+
+    function poseTalking(npc, elapsed, delta, handedness = 1) { // NOVO: conversa com gesto de braco e cabeca.
+      const gesture = Math.sin(elapsed * 3.5 + npc.phaseSeed) * 0.18;
+      const nod = Math.sin(elapsed * 4.2 + npc.phaseSeed) * 0.08;
+
+      poseNeutral(npc, elapsed, delta, {
+        headPitch: nod,
+        headYaw: Math.sin(elapsed * 1.4 + npc.phaseSeed) * 0.07,
+        leftShoulderX: handedness < 0 ? 0.36 + gesture : 0.1,
+        rightShoulderX: handedness > 0 ? 0.42 + gesture : 0.06,
+        leftShoulderZ: 0.13,
+        rightShoulderZ: -0.13,
+        leftElbowX: handedness < 0 ? 0.36 : 0.08,
+        rightElbowX: handedness > 0 ? 0.36 : 0.08
+      });
+    }
+
+    function poseFieldCheck(npc, elapsed, delta) { // NOVO: suporte inclina e faz verificacao visual.
+      const scan = Math.sin(elapsed * 3.1) * 0.16;
+
+      poseNeutral(npc, elapsed, delta, {
+        torsoPitch: -0.18,
+        headPitch: -0.1 + scan * 0.35,
+        headYaw: scan,
+        leftShoulderX: Math.PI / 2.7,
+        leftShoulderZ: 0.18,
+        leftElbowX: 0.22,
+        rightShoulderX: 0.35 + Math.sin(elapsed * 4.4) * 0.16,
+        rightShoulderZ: -0.16,
+        rightElbowX: 0.25
+      });
+    }
+
+    function updateTechnician(npc, delta, elapsed) { // NOVO
+      const { points, serverTargets, randomDelay } = npc.config;
+      const cycleTime = getLoopTime(elapsed, 18, randomDelay);
+
+      if (cycleTime < 3.2) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.start, points.serverA, cycleTime / 3.2, delta);
+        poseWalking(npc, elapsed, delta, "technician");
+        return;
+      }
+
+      if (cycleTime < 3.8) {
+        setNpcState(npc, "idle", delta);
+        holdNpcAt(npc, points.serverA, serverTargets.serverA, delta);
+        poseNeutral(npc, elapsed, delta, { headPitch: -0.12, rightShoulderX: 0.12, rightShoulderZ: -0.12 });
+        return;
+      }
+
+      if (cycleTime < 7.2) {
+        setNpcState(npc, "interacting", delta);
+        holdNpcAt(npc, points.serverA, serverTargets.serverA, delta, 12);
+        poseTechnicianInteract(npc, elapsed, delta, (cycleTime - 3.8) / 3.4);
+        return;
+      }
+
+      if (cycleTime < 10.1) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.serverA, points.serverB, (cycleTime - 7.2) / 2.9, delta);
+        poseWalking(npc, elapsed, delta, "technician");
+        return;
+      }
+
+      if (cycleTime < 10.7) {
+        setNpcState(npc, "idle", delta);
+        holdNpcAt(npc, points.serverB, serverTargets.serverB, delta);
+        poseNeutral(npc, elapsed, delta, { headPitch: -0.1, rightShoulderX: 0.1, rightShoulderZ: -0.12 });
+        return;
+      }
+
+      if (cycleTime < 14) {
+        setNpcState(npc, "interacting", delta);
+        holdNpcAt(npc, points.serverB, serverTargets.serverB, delta, 12);
+        poseTechnicianInteract(npc, elapsed, delta, (cycleTime - 10.7) / 3.3);
+        return;
+      }
+
+      setNpcState(npc, "walking", delta);
+      const firstLegProgress = THREE.MathUtils.clamp((cycleTime - 14) / 2.2, 0, 1);
+      if (firstLegProgress < 1) {
+        moveNpcBetween(npc, points.serverB, points.returnAisle, firstLegProgress, delta);
+      } else {
+        moveNpcBetween(npc, points.returnAisle, points.start, (cycleTime - 16.2) / 1.8, delta);
+      }
+      poseWalking(npc, elapsed, delta, "technician");
+    }
+
+    function updateSupervisor(npc, counterpart, delta, elapsed) { // NOVO
+      const { points, randomDelay } = npc.config;
+      const cycleTime = getLoopTime(elapsed, 22, randomDelay);
+
+      if (cycleTime < 4.1) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.start, points.center, cycleTime / 4.1, delta);
+        poseWalking(npc, elapsed, delta, "supervisor");
+        return;
+      }
+
+      if (cycleTime < 7.2) {
+        setNpcState(npc, "interacting", delta);
+        holdNpcAt(npc, points.center, [0, 0, 0.65], delta);
+        poseSupervisorTablet(npc, elapsed, delta);
+        return;
+      }
+
+      if (cycleTime < 8) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.center, points.meet, (cycleTime - 7.2) / 0.8, delta);
+        poseWalking(npc, elapsed, delta, "supervisor");
+        return;
+      }
+
+      if (cycleTime < 12) {
+        setNpcState(npc, "talking", delta);
+        holdNpcAt(npc, points.meet, counterpart?.group.position, delta, 12);
+        poseTalking(npc, elapsed, delta, 1);
+        return;
+      }
+
+      if (cycleTime < 16.8) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.meet, points.exit, (cycleTime - 12) / 4.8, delta);
+        poseWalking(npc, elapsed, delta, "supervisor");
+        return;
+      }
+
+      setNpcState(npc, "walking", delta);
+      moveNpcBetween(npc, points.exit, points.start, (cycleTime - 16.8) / 5.2, delta);
+      poseWalking(npc, elapsed, delta, "supervisor");
+    }
+
+    function updateFieldSupport(npc, supervisor, delta, elapsed) { // NOVO
+      const { points, randomDelay, serverTarget } = npc.config;
+      const cycleTime = getLoopTime(elapsed, 22, randomDelay);
+
+      if (cycleTime < 5.7) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.start, points.meet, cycleTime / 5.7, delta);
+        poseWalking(npc, elapsed, delta, "support");
+        return;
+      }
+
+      if (cycleTime < 8) {
+        setNpcState(npc, "idle", delta);
+        holdNpcAt(npc, points.meet, supervisor?.group.position ?? [0, 0, 1.15], delta);
+        poseNeutral(npc, elapsed, delta, {
+          headPitch: -0.18,
+          leftShoulderX: Math.PI / 2.65,
+          leftShoulderZ: 0.16,
+          rightShoulderX: 0.22,
+          rightShoulderZ: -0.12
+        });
+        return;
+      }
+
+      if (cycleTime < 12) {
+        setNpcState(npc, "talking", delta);
+        holdNpcAt(npc, points.meet, supervisor?.group.position, delta, 12);
+        poseTalking(npc, elapsed, delta, -1);
+        return;
+      }
+
+      if (cycleTime < 16) {
+        setNpcState(npc, "walking", delta);
+        moveNpcBetween(npc, points.meet, points.serverCheck, (cycleTime - 12) / 4, delta);
+        poseWalking(npc, elapsed, delta, "support");
+        return;
+      }
+
+      if (cycleTime < 19.5) {
+        setNpcState(npc, "interacting", delta);
+        holdNpcAt(npc, points.serverCheck, serverTarget, delta, 12);
+        poseFieldCheck(npc, elapsed, delta);
+        return;
+      }
+
+      setNpcState(npc, "walking", delta);
+      moveNpcBetween(npc, points.serverCheck, points.start, (cycleTime - 19.5) / 2.5, delta);
+      poseWalking(npc, elapsed, delta, "support");
+    }
+
+    function animateWorkers(delta, elapsed) { // NOVO
+      const technician = npcByRole.technician;
+      const supervisor = npcByRole.supervisor;
+      const support = npcByRole.fieldSupport;
+
+      if (technician) {
+        updateTechnician(technician, delta, elapsed);
+      }
+
+      if (supervisor) {
+        updateSupervisor(supervisor, support, delta, elapsed);
+      }
+
+      if (support) {
+        updateFieldSupport(support, supervisor, delta, elapsed);
+      }
+    }
+
+    function pointCollidesWithServerBox(point, box) { // NOVO
+      return (
+        point.x >= box.minX &&
+        point.x <= box.maxX &&
+        point.y >= box.minY &&
+        point.y <= box.maxY &&
+        point.z >= box.minZ &&
+        point.z <= box.maxZ
+      );
+    }
+
+    function findCameraCollision(point) { // NOVO
+      return SERVER_BOUNDING_BOXES.find((box) => pointCollidesWithServerBox(point, box));
+    }
+
+    let cameraCurve; // ALTERADO
+    let tourProgress = 0; // NOVO
+    let animationTime = 0; // NOVO
+
+    function recalculateCurve() { // NOVO
+      cameraCurve = new THREE.CatmullRomCurve3(
+        CAMERA_WAYPOINTS.map((point) => new THREE.Vector3(...point)),
+        true,
+        "centripetal" // ALTERADO: reduz overshoot e mantem a curva nos corredores.
+      );
+      cameraCurve.arcLengthDivisions = 1600; // ALTERADO
+      cameraCurve.updateArcLengths(); // NOVO
+    }
+
+    recalculateCurve(); // NOVO
+
+    const clock = new THREE.Clock();
+    const lookCenter = new THREE.Vector3(...ROOM_CENTER);
+    const lookTarget = new THREE.Vector3();
+    const smoothedLookTarget = new THREE.Vector3(...ROOM_CENTER); // NOVO
+    const fpsCounter = document.getElementById("fps-counter"); // NOVO
+    let fpsAccumulator = 0; // NOVO
+    let fpsFrames = 0; // NOVO
+
+    if (fpsCounter && !SHOW_FPS_COUNTER) { // NOVO
+      fpsCounter.style.display = "none";
+    }
+
+    function getCameraCurvePoint(progress, fallback = camera.position) { // CORRECAO: getPointAt sempre recebe valor valido.
+      if (!cameraCurve || !Number.isFinite(progress)) {
+        return fallback.clone();
+      }
+
+      return cameraCurve.getPointAt(wrapUnit(progress));
+    }
+
+    function validateCurveClearance() { // NOVO
+      for (let i = 0; i <= 360; i += 1) {
+        const sample = getCameraCurvePoint(i / 360);
+        const collision = findCameraCollision(sample);
+
+        if (collision) {
+          console.warn(`Camera path too close to rack ${collision.id}; adjust CAMERA_WAYPOINTS.`);
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    validateCurveClearance(); // NOVO
+
+    function validateNpcPaths() { // NOVO
+      for (const config of NPC_CONFIGS) {
+        for (const [key, value] of Object.entries(config.points)) {
+          const point = createVector(value);
+          const collision = findCameraCollision(point);
+          const outsideRoom =
+            Math.abs(point.x) > ROOM.width / 2 - NPC_CLEARANCE_RADIUS ||
+            Math.abs(point.z) > ROOM.depth / 2 - NPC_CLEARANCE_RADIUS;
+
+          if (collision || outsideRoom) {
+            console.warn(`${config.id} ${key} point is outside a safe NPC corridor.`);
+          }
+        }
+      }
+    }
+
+    validateNpcPaths(); // NOVO
+
+    function updateFpsCounter(delta) { // NOVO
+      if (!SHOW_FPS_COUNTER || !fpsCounter) {
+        return;
+      }
+
+      fpsAccumulator += delta;
+      fpsFrames += 1;
+
+      if (fpsAccumulator >= 0.5) {
+        fpsCounter.textContent = `FPS ${Math.round(fpsFrames / fpsAccumulator)}`;
+        fpsAccumulator = 0;
+        fpsFrames = 0;
+      }
+    }
+
+    function resize() {
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(width, height);
+      labelRenderer.setSize(width, height);
+    }
+
+    window.addEventListener("resize", resize);
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), CAMERA_MAX_DELTA); // ALTERADO
+      animationTime += delta; // NOVO
+      tourProgress = wrapUnit(tourProgress + delta / TOUR_DURATION_SECONDS); // CORRECAO: animacao suave sem extrapolar a curva.
+
+      const cameraPosition = getCameraCurvePoint(tourProgress); // ALTERADO
+      const lookAhead = getCameraCurvePoint(tourProgress + TOUR_LOOK_AHEAD, cameraPosition); // ALTERADO
+
+      camera.position.copy(cameraPosition); // ALTERADO
+
+      lookTarget.copy(lookAhead).lerp(lookCenter, 0.18); // ALTERADO
+      smoothedLookTarget.lerp(lookTarget, 1 - Math.exp(-CAMERA_LOOK_RESPONSE * delta)); // NOVO
+      camera.lookAt(smoothedLookTarget); // ALTERADO
+      animateWorkers(delta, animationTime); // NOVO
+      updateFpsCounter(delta); // NOVO
+
+      renderer.render(scene, camera);
+      labelRenderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
